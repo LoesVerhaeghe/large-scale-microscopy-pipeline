@@ -101,8 +101,9 @@ def load_fixed_split(cfg):
 
 def train_rf(X_train, y_train, cfg) -> RandomForestClassifier:
     model = RandomForestClassifier(
-        n_estimators=100,
-        class_weight="balanced",
+        n_estimators=300,
+        min_samples_leaf=5,
+        class_weight="balanced_subsample",
         random_state=cfg.seed,
         n_jobs=2,
     )
@@ -166,7 +167,7 @@ def report_feature_importance(model, features):
 # --------------------------------------------------------------------------- #
 
 def run_per_experiment(train_df, test_df, cfg, output_dir):
-    agg_dict = {feat: "mean" for feat in structure_features}
+    agg_dict = {feat: "max" for feat in structure_features}
     agg_dict["label_id"] = "first"
 
     train_agg = train_df.groupby(cfg.split_group_col, as_index=False).agg(agg_dict)

@@ -66,8 +66,8 @@ def load_fixed_split(cfg):
     """
     metrics_df = pd.read_excel(cfg.metrics_path)
 
-    train_split = pd.read_excel("/data/nvme3/loesv/analysis/train_test_splits/filamentabundance_train_test_split_majority.xlsx", sheet_name='train')
-    test_split = pd.read_excel("/data/nvme3/loesv/analysis/train_test_splits/filamentabundance_train_test_split_majority.xlsx", sheet_name='test')
+    train_split = pd.read_excel("/data/nvme3/loesv/analysis/train_test_splits_newdata_test/filamentabundance_train_test_split_majority.xlsx", sheet_name='train')
+    test_split = pd.read_excel("/data/nvme3/loesv/analysis/train_test_splits_newdata_test/filamentabundance_train_test_split_majority.xlsx", sheet_name='test')
 
     # Normalize paths before merging
     metrics_df["merge_image_path"] = metrics_df[cfg.split_merge_col].apply(normalize_image_path)
@@ -107,8 +107,8 @@ def load_fixed_split(cfg):
 
 def train_rf(X_train, y_train, cfg) -> RandomForestClassifier:
     model = RandomForestClassifier(
-        n_estimators=100,
-        class_weight="balanced",
+        n_estimators=300,
+        class_weight="balanced_subsample",
         random_state=cfg.seed,
         n_jobs=2,
     )
@@ -172,7 +172,7 @@ def run_per_image(train_df, test_df, cfg, output_dir):
 # --------------------------------------------------------------------------- #
 
 def run_per_experiment(train_df, test_df, cfg, output_dir):
-    agg_dict = {feat: "mean" for feat in filament_features}
+    agg_dict = {feat: "max" for feat in filament_features}
     agg_dict["target_encoded"] = "first"
 
     train_agg = train_df.groupby(cfg.split_group_col, as_index=False).agg(agg_dict)
@@ -239,9 +239,9 @@ def main():
     train_df, test_df = load_fixed_split(cfg)
 
     results = {}
-    results["per_image"], per_image_model = run_per_image(train_df, test_df, cfg, output_dir)
+    #results["per_image"], per_image_model = run_per_image(train_df, test_df, cfg, output_dir)
     results["per_experiment"] = run_per_experiment(train_df, test_df, cfg, output_dir)
-    results["per_image_majority_vote"] = run_per_image_majority_vote(test_df, per_image_model, cfg, output_dir)
+    #results["per_image_majority_vote"] = run_per_image_majority_vote(test_df, per_image_model, cfg, output_dir)
 
     summary_df = pd.DataFrame(results).T
     summary_path = output_dir / "summary_metrics.csv"

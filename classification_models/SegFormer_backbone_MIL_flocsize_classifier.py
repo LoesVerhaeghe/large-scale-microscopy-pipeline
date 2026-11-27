@@ -37,10 +37,9 @@ import matplotlib.pyplot as plt
 @dataclass
 class Config:
     seg_checkpoint_path: str = cfg.seg_checkpoint_path  
-    split_workbook_path: str = "/data/nvme3/loesv/analysis/vlokgrotte/vlokgroote_GroupSplit_Seed0_Phase100um.xlsx"
-    match_table_path : str = cfg.match_table_path
+    split_workbook_path: str = "/data/nvme3/loesv/analysis/train_test_splits_newdata_test/flocsizes_train_test_split.xlsx"
     split_train_sheet: str = "train"
-    split_test_sheet: str = "validation"
+    split_test_sheet: str ="test"
     split_merge_col: str = cfg.split_merge_col
     split_group_col: str = cfg.split_group_col
     norm_mean: int = cfg.norm_mean

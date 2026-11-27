@@ -101,13 +101,15 @@ def load_fixed_split(cfg):
 
 def train_rf(X_train, y_train, cfg) -> RandomForestClassifier:
     model = RandomForestClassifier(
-        n_estimators=100,
-        class_weight="balanced",
+        n_estimators=300,
+        min_samples_leaf=5,
+        class_weight="balanced_subsample",
         random_state=cfg.seed,
         n_jobs=2,
     )
     model.fit(X_train, y_train)
     return model
+
 
 
 def evaluate_and_report(y_true, y_pred, title: str, out_path) -> dict:
@@ -166,7 +168,7 @@ def run_per_image(train_df, test_df, cfg, output_dir):
 # --------------------------------------------------------------------------- #
 
 def run_per_experiment(train_df, test_df, cfg, output_dir):
-    agg_dict = {feat: "mean" for feat in filament_features}
+    agg_dict = {feat: "max" for feat in filament_features}
     agg_dict["target_encoded"] = "first"
 
     train_agg = train_df.groupby(cfg.split_group_col, as_index=False).agg(agg_dict)

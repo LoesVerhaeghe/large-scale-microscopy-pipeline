@@ -170,11 +170,13 @@ def build_features(df, cfg):
 def train_rf(X_train, y_train, cfg) -> RandomForestRegressor:
     model = RandomForestRegressor(
         n_estimators=500,
+        min_samples_leaf=5,
         random_state=cfg.seed,
         n_jobs=2,
     )
     model.fit(X_train, y_train)
     return model
+
 
 def normalize_to_percentages(y_pred):
     """
