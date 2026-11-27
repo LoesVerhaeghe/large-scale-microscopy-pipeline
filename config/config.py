@@ -45,8 +45,8 @@ class PipelineConfig:
 
     # ---- thresholds (from your threshold-optimization step; index-aligned
     # with class_names -- background has none since it's the default) --------
-    floc_threshold: float = 0.64784441728786      # CHECK/RE-TUNE per finetuning iteration v3
-    filament_threshold: float = 0.903185   # CHECK/RE-TUNE per finetuning iteration v3
+    floc_threshold: float = 0.6963583      # trained_SegFormerB3_PCMandPil_noVal
+    filament_threshold: float = 0.89882654   # CHECK/RE-TUNE per finetuning iteration v3
 
     # ---- tiled inference ------------------------------------------------------
     tile_size: int = 512
@@ -58,7 +58,7 @@ class PipelineConfig:
     norm_std: tuple = (0.229, 0.224, 0.225)
 
     # ---- device / reproducibility ----------------------------------------------
-    gpu_id: int = 1
+    gpu_id: int = 3
     num_threads: int = 4
     seed: int = 25
 
