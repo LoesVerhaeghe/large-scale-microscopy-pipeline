@@ -59,6 +59,7 @@ EXCEL_FILE2 =  "data/microscopic_match_table_extended_since_april2026.xlsx"
 
 OUTPUT_FILE =  "data/analysis/train_test_splits_newdata_test/flocsizes_train_test_split.xlsx" # to be changed!
 LABEL_COLUMNS = ['Klein (KLEI_VGR_3) [%]', 'Middelgroot (MIDG_VGR_3) [%]', 'Groot (GROO_VGR_3) [%]', 'Gedispergeerd (GEDI_VGR_3) [%]' ]
+TARGET_COLUMNS = {col: f"target_{col}" for col in LABEL_COLUMNS}
 
 TEST_FRACTION = 0.15
 RANDOM_SEED = 0
@@ -282,8 +283,15 @@ output_columns = [
 ] + LABEL_COLUMNS
 
 
-train = matched_train[output_columns]
-test = matched_test[output_columns]
+def make_output(df):
+    out = df[output_columns].copy()
+    for col, target_col in TARGET_COLUMNS.items():
+        out[target_col] = out[col] / 100    # original % column is kept as is
+    return out
+
+
+train = make_output(matched_train)
+test = make_output(matched_test)
 
 # =============================================================================
 # SORT

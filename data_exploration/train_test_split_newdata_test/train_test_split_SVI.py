@@ -369,26 +369,26 @@ plt.show()
 # WRITE EXCEL
 # =============================================================================
 
-print("\nWriting output to:")
-print(OUTPUT_FILE)
+# print("\nWriting output to:")
+# print(OUTPUT_FILE)
 
-with pd.ExcelWriter(
-    OUTPUT_FILE,
-    engine="openpyxl"
-) as writer:
+# with pd.ExcelWriter(
+#     OUTPUT_FILE,
+#     engine="openpyxl"
+# ) as writer:
 
-    train.to_excel(
-        writer,
-        sheet_name="train",
-        index=False
-    )
+#     train.to_excel(
+#         writer,
+#         sheet_name="train",
+#         index=False
+#     )
 
-    test.to_excel(
-        writer,
-        sheet_name="test",
-        index=False
-    )
+#     test.to_excel(
+#         writer,
+#         sheet_name="test",
+#         index=False
+#     )
 
-print("\nDone.")
-print(f"Output: {OUTPUT_FILE}")
+# print("\nDone.")
+# print(f"Output: {OUTPUT_FILE}")
 
