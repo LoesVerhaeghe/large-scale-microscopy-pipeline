@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Advice Text Visualisation</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="container">
+
+    <header>
+
+        <h1>Advice Text Visualisation</h1>
+
+        <form method="get" action="{{ url_for('index') }}" class="search-form">
+
+            <input
+                type="text"
+                name="search"
+                placeholder="Search advice text, order_nr, installation..."
+                value="{{ search }}"
+            >
+
+            <button type="submit">Search</button>
+
+            {% if search %}
+                <a href="{{ url_for('index') }}" class="clear-button">Clear</a>
+            {% endif %}
+
+        </form>
+
+        <form method="get" action="{{ url_for('index') }}" class="search-form jump-form">
+            <input type="hidden" name="search" value="{{ search }}">
+            <input type="text" name="order" placeholder="Go to order_nr (e.g. M411850)">
+            <button type="submit">Go</button>
+        </form>
+
+        {% if total > 0 %}
+            <div class="result-count">
+                {% if search %}
+                    {{ total }} matching inspections (of {{ total_groups }})
+                {% else %}
+                    {{ total }} inspections with advice text
+                {% endif %}
+            </div>
+        {% endif %}
+
+    </header>
+
+
+    {% if group %}
+
+        <!-- NAVIGATION (top) --------------------------------------- -->
+
+        <nav class="navigation">
+
+            {% if current > 0 %}
+                <a href="{{ url_for('index', search=search, index=current - 1) }}" class="nav-button">← Previous</a>
+            {% else %}
+                <span class="nav-button disabled">← Previous</span>
+            {% endif %}
+
+            <div class="image-number">Inspection {{ current + 1 }} / {{ total }}</div>
+
+            {% if current < total - 1 %}
+                <a href="{{ url_for('index', search=search, index=current + 1) }}" class="nav-button">Next →</a>
+            {% else %}
+                <span class="nav-button disabled">Next →</span>
+            {% endif %}
+
+        </nav>
+
+
+        <main>
+
+            <!-- IMAGES ---------------------------------------------- -->
+
+            <div class="image-section">
+
+                {% set first = group.images[0] %}
+
+                <div class="main-image-wrapper">
+                    <img
+                        id="main-image"
+                        src="{{ url_for('serve_image', image_id=first.id) }}"
+                        class="main-image"
+                        alt="Microscopy image"
+                    >
+                </div>
+
+                <div class="image-number" id="image-caption">
+                    Image 1 / {{ n_images }} · {{ first.order_nr }}
+                </div>
+
+                <div class="image-path" id="image-path">{{ first.path }}</div>
+
+                <div class="thumbnails">
+                    {% for img in group.images %}
+                        <button
+                            type="button"
+                            class="thumb {% if loop.first %}active{% endif %} {% if not img.exists %}missing{% endif %}"
+                            data-src="{{ url_for('serve_image', image_id=img.id) }}"
+                            data-idx="{{ loop.index }}"
+                            data-order="{{ img.order_nr }}"
+                            data-path="{{ img.path }}"
+                            title="{{ img.order_nr }}"
+                        >
+                            {% if img.exists %}
+                                <img src="{{ url_for('serve_image', image_id=img.id) }}" loading="lazy" alt="">
+                            {% else %}
+                                <span>missing</span>
+                            {% endif %}
+                            {% if group.orders|length > 1 %}
+                                <span class="thumb-label">{{ img.order_nr }}</span>
+                            {% endif %}
+                        </button>
+                    {% endfor %}
+                </div>
+
+            </div>
+
+
+            <!-- ADVICE TEXT ----------------------------------------- -->
+
+            <div class="caption-section">
+
+                <div class="sample-context">
+
+                    <p>
+                        <strong>monster_id_klant:</strong><br>
+                        {{ group.sample_ids|join("\n") or "–" }}
+                    </p>
+
+                    <p>
+                        <strong>reden_monstername:</strong><br>
+                        {{ group.reasons|join("\n") or "–" }}
+                    </p>
+
+                    <p>
+                        <strong>omschrijving_reden:</strong><br>
+                        {{ group.reason_descriptions|join("\n") or "–" }}
+                    </p>
+
+                </div>
+
+                <h2>Advice text</h2>
+
+                <div class="advice-text">{{ group.advice }}</div>
+
+                <details class="metadata" open>
+
+                    <summary>Inspection information</summary>
+
+                    <p>
+                        <strong>Order nr{% if group.orders|length > 1 %}s{% endif %}:</strong>
+                        {{ group.orders|join(", ") }}
+                    </p>
+
+                    <p><strong>Installation:</strong> {{ group.installations|join(", ") }}</p>
+
+                    <p><strong>Sampling date:</strong> {{ date_str }}</p>
+
+                    <p><strong>Number of images:</strong> {{ n_images }}</p>
+
+                    <p><strong>Source:</strong><br>{{ group.sources|join("<br>")|safe }}</p>
+
+                </details>
+
+            </div>
+
+        </main>
+
+    {% else %}
+
+        <div class="no-results">
+            <h2>No inspections found</h2>
+            {% if search %}
+                <p>Nothing matched "{{ search }}".</p>
+            {% endif %}
+        </div>
+
+    {% endif %}
+
+</div>
+
+
+<!-- INTERACTION ------------------------------------------------------- -->
+
+<script>
+
+const thumbs = Array.from(document.querySelectorAll(".thumb"));
+let active = 0;
+
+function showImage(i) {
+    if (!thumbs.length) return;
+    active = (i + thumbs.length) % thumbs.length;
+    thumbs.forEach(t => t.classList.remove("active"));
+    const t = thumbs[active];
+    t.classList.add("active");
+    document.getElementById("main-image").src = t.dataset.src;
+    document.getElementById("image-caption").textContent =
+        "Image " + t.dataset.idx + " / " + thumbs.length + " · " + t.dataset.order;
+    document.getElementById("image-path").textContent = t.dataset.path;
+    t.scrollIntoView({block: "nearest"});
+}
+
+thumbs.forEach((t, i) => t.addEventListener("click", () => showImage(i)));
+
+// Click main image to open full size in a new tab
+const main = document.getElementById("main-image");
+if (main) main.addEventListener("click", () => window.open(main.src, "_blank"));
+
+document.addEventListener("keydown", function(event) {
+
+    if (event.target.tagName === "TEXTAREA" || event.target.tagName === "INPUT") return;
+
+    {% if group %}
+
+    // ←/→ : previous / next inspection
+    if (event.key === "ArrowLeft") {
+        {% if current > 0 %}
+        window.location.href = "{{ url_for('index', search=search, index=current - 1) }}";
+        {% endif %}
+    }
+    if (event.key === "ArrowRight") {
+        {% if current < total - 1 %}
+        window.location.href = "{{ url_for('index', search=search, index=current + 1) }}";
+        {% endif %}
+    }
+
+    // ↑/↓ : previous / next image within the inspection
+    if (event.key === "ArrowUp")   { event.preventDefault(); showImage(active - 1); }
+    if (event.key === "ArrowDown") { event.preventDefault(); showImage(active + 1); }
+
+    {% endif %}
+});
+
+</script>
+
+</body>
+
+</html>
