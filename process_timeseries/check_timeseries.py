@@ -44,7 +44,7 @@ print(df_wide.head())
 # ---------------------------------------------------------
 
 # Choose an installation to inspect; by default, use the first available one.
-installation_name = "RWZI Vosselaar"  # Replace with the desired installation name.
+installation_name = "RWZI Langemark"  # Replace with the desired installation name.
 df_installation = (
     df_wide.loc[df_wide["installatie"] == installation_name]
     .sort_values("datum")
@@ -120,109 +120,109 @@ for figure_title, parameters in parameter_groups.items():
     ax.grid(True, alpha=0.3)
 
     fig.tight_layout()
-    plt.show()
+#     plt.show()
 
 
-historical_file_availability = pd.read_csv(
-    "process_timeseries/historical_file_availability_df.csv"
-)
-investigation_availability = pd.read_csv(
-    "process_timeseries/investigation_availability_df.csv"
-)
+# historical_file_availability = pd.read_csv(
+#     "process_timeseries/historical_file_availability_df.csv"
+# )
+# investigation_availability = pd.read_csv(
+#     "process_timeseries/investigation_availability_df.csv"
+# )
 
-historical_file_availability["datum"] = pd.to_datetime(
-    historical_file_availability["datum"], errors="coerce"
-)
-investigation_availability["investigation_available"] = pd.to_datetime(
-    investigation_availability["investigation_available"], errors="coerce"
-)
-investigation_availability["investigation_available_with_images"] = pd.to_datetime(
-    investigation_availability["investigation_available_with_images"], errors="coerce"
-)
+# historical_file_availability["datum"] = pd.to_datetime(
+#     historical_file_availability["datum"], errors="coerce"
+# )
+# investigation_availability["investigation_available"] = pd.to_datetime(
+#     investigation_availability["investigation_available"], errors="coerce"
+# )
+# investigation_availability["investigation_available_with_images"] = pd.to_datetime(
+#     investigation_availability["investigation_available_with_images"], errors="coerce"
+# )
 
-def normalize_installation_name(name):
-    return str(name).strip().casefold().removeprefix("rwzi ").strip()
+# def normalize_installation_name(name):
+#     return str(name).strip().casefold().removeprefix("rwzi ").strip()
 
 
-installation_key = normalize_installation_name(installation_name)
-historical_for_installation = historical_file_availability.loc[
-    historical_file_availability["installatie"].map(normalize_installation_name)
-    == installation_key
-].copy()
-investigations_for_installation = investigation_availability.loc[
-    investigation_availability["installatie"].map(normalize_installation_name)
-    == installation_key
-].copy()
+# installation_key = normalize_installation_name(installation_name)
+# historical_for_installation = historical_file_availability.loc[
+#     historical_file_availability["installatie"].map(normalize_installation_name)
+#     == installation_key
+# ].copy()
+# investigations_for_installation = investigation_availability.loc[
+#     investigation_availability["installatie"].map(normalize_installation_name)
+#     == installation_key
+# ].copy()
 
-fig, (historical_ax, investigations_ax) = plt.subplots(
-    2, 1, figsize=(14, 8), sharex=True
-)
+# fig, (historical_ax, investigations_ax) = plt.subplots(
+#     2, 1, figsize=(14, 8), sharex=True
+# )
 
-if not historical_for_installation.empty:
-    historical_by_date = (
-        historical_for_installation.groupby("datum")[["nr_images", "nr_fotobijlage_docs"]]
-        .sum()
-        .sort_index()
-    )
-    historical_ax.scatter(
-        historical_by_date.index,
-        historical_by_date["nr_images"],
-        marker="o",
-        label="Historical images",
-    )
-    historical_ax.scatter(
-        historical_by_date.index,
-        historical_by_date["nr_fotobijlage_docs"],
-        marker="o",
-        label="Fotobijlage documents",
-    )
-else:
-    print(f"No historical file availability found for {installation_name}")
+# if not historical_for_installation.empty:
+#     historical_by_date = (
+#         historical_for_installation.groupby("datum")[["nr_images", "nr_fotobijlage_docs"]]
+#         .sum()
+#         .sort_index()
+#     )
+#     historical_ax.scatter(
+#         historical_by_date.index,
+#         historical_by_date["nr_images"],
+#         marker="o",
+#         label="Historical images",
+#     )
+#     historical_ax.scatter(
+#         historical_by_date.index,
+#         historical_by_date["nr_fotobijlage_docs"],
+#         marker="o",
+#         label="Fotobijlage documents",
+#     )
+# else:
+#     print(f"No historical file availability found for {installation_name}")
 
-investigations_by_date = (
-    investigations_for_installation["investigation_available"]
-    .dropna()
-    .dt.normalize()
-    .value_counts()
-    .sort_index()
-)
-investigations_with_images_by_date = (
-    investigations_for_installation["investigation_available_with_images"]
-    .dropna()
-    .dt.normalize()
-    .value_counts()
-    .sort_index()
-)
+# investigations_by_date = (
+#     investigations_for_installation["investigation_available"]
+#     .dropna()
+#     .dt.normalize()
+#     .value_counts()
+#     .sort_index()
+# )
+# investigations_with_images_by_date = (
+#     investigations_for_installation["investigation_available_with_images"]
+#     .dropna()
+#     .dt.normalize()
+#     .value_counts()
+#     .sort_index()
+# )
 
-if not investigations_by_date.empty:
-    investigations_ax.scatter(
-        investigations_by_date.index,
-        investigations_by_date.values,
-        marker="o",
-        label="Investigations",
-    )
-if not investigations_with_images_by_date.empty:
-    investigations_ax.scatter(
-        investigations_with_images_by_date.index,
-        investigations_with_images_by_date.values,
-        marker="o",
-        label="Investigations with matched images",
-    )
-if investigations_by_date.empty:
-    print(f"No investigation availability found for {installation_name}")
+# if not investigations_by_date.empty:
+#     investigations_ax.scatter(
+#         investigations_by_date.index,
+#         investigations_by_date.values,
+#         marker="o",
+#         label="Investigations",
+#     )
+# if not investigations_with_images_by_date.empty:
+#     investigations_ax.scatter(
+#         investigations_with_images_by_date.index,
+#         investigations_with_images_by_date.values,
+#         marker="o",
+#         label="Investigations with matched images",
+#     )
+# if investigations_by_date.empty:
+#     print(f"No investigation availability found for {installation_name}")
 
-historical_ax.set_title(f"Historical image files: {installation_name}")
-historical_ax.set_ylabel("File count")
-investigations_ax.set_title("Microscopy investigations")
-investigations_ax.set_ylabel("Investigation count")
-investigations_ax.set_xlabel("Date")
-for ax in (historical_ax, investigations_ax):
-    ax.grid(True, alpha=0.3)
-    if ax.collections:
-        ax.legend()
+# historical_ax.set_title(f"Historical image files: {installation_name}")
+# historical_ax.set_ylabel("File count")
+# investigations_ax.set_title("Microscopy investigations")
+# investigations_ax.set_ylabel("Investigation count")
+# investigations_ax.set_xlabel("Date")
+# for ax in (historical_ax, investigations_ax):
+#     ax.grid(True, alpha=0.3)
+#     if ax.collections:
+#         ax.legend()
 
-fig.tight_layout()
-plt.show()
+# fig.tight_layout()
+# plt.show()
 
 
 
