@@ -19,7 +19,8 @@ Output:
         train
         test
 
-    Same columns as the input, plus SVI_class.
+    Same columns as the input, plus SVI_class and label_id
+    (low = 0, normal = 1, high = 2).
 """
 
 import pandas as pd
@@ -33,13 +34,16 @@ INPUT_FILE = "data/analysis/train_test_splits_newdata_test/SVI_train_test_split.
 OUTPUT_FILE = "data/analysis/train_test_splits_newdata_test/SVI_class_train_test_split.xlsx"
 
 SVI_COLUMN = "SVI"
-CLASS_COLUMN = "SVI_class"
+CLASS_COLUMN = "label"
 
 LOW_THRESHOLD = 70    # SVI <  70        -> low
 HIGH_THRESHOLD = 150  # SVI >  150       -> high
                       # 70 <= SVI <= 150 -> normal
 
+LABEL_ID_COLUMN = "label_id"
+
 CLASS_ORDER = ["low", "normal", "high"]
+CLASS_TO_ID = {cls: i for i, cls in enumerate(CLASS_ORDER)}  # low=0, normal=1, high=2
 
 
 # =============================================================================
@@ -70,11 +74,15 @@ def add_class_labels(df, split_name):
         df = df[df[SVI_COLUMN].notna()].copy()
 
     df[CLASS_COLUMN] = df[SVI_COLUMN].apply(svi_to_class)
+    df[LABEL_ID_COLUMN] = df[CLASS_COLUMN].map(CLASS_TO_ID).astype(int)
 
-    # Place the class column right after SVI
+    # Place the class and label_id columns right after SVI
     cols = list(df.columns)
     cols.remove(CLASS_COLUMN)
-    cols.insert(cols.index(SVI_COLUMN) + 1, CLASS_COLUMN)
+    cols.remove(LABEL_ID_COLUMN)
+    svi_idx = cols.index(SVI_COLUMN)
+    cols.insert(svi_idx + 1, CLASS_COLUMN)
+    cols.insert(svi_idx + 2, LABEL_ID_COLUMN)
 
     return df[cols].reset_index(drop=True)
 
@@ -121,6 +129,7 @@ test = add_class_labels(test, "test")
 print("\n" + "=" * 60)
 print("SVI CLASS DISTRIBUTION")
 print(f"low < {LOW_THRESHOLD} <= normal <= {HIGH_THRESHOLD} < high")
+print(f"label_id mapping: {CLASS_TO_ID}")
 print("=" * 60)
 
 print_class_summary(train, "Train")
@@ -131,11 +140,11 @@ print_class_summary(test, "Test")
 # WRITE EXCEL
 # =============================================================================
 
-# print("\nWriting output to:")
-# print(OUTPUT_FILE)
+print("\nWriting output to:")
+print(OUTPUT_FILE)
 
-# with pd.ExcelWriter(OUTPUT_FILE, engine="openpyxl") as writer:
-#     train.to_excel(writer, sheet_name="train", index=False)
-#     test.to_excel(writer, sheet_name="test", index=False)
+with pd.ExcelWriter(OUTPUT_FILE, engine="openpyxl") as writer:
+    train.to_excel(writer, sheet_name="train", index=False)
+    test.to_excel(writer, sheet_name="test", index=False)
 
-# print("\nDone.")
+print("\nDone.")
