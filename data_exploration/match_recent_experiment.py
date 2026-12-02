@@ -341,7 +341,7 @@ for index, row in overview_df.iterrows():
 match_df = pd.DataFrame(match_table)
 leftovers_df = pd.DataFrame(leftovers)
 
-#match_df.to_excel("outputs/data_exploration/all_matches_table.xlsx", index=False)
+match_df.to_excel("outputs/data_exploration/all_matches_table_since_april2026.xlsx", index=False)
 #leftovers_df.to_excel("outputs/data_exploration/leftovers.xlsx", index=False)
 
 # # if the match type is based on labo_nr, but the location does not match, we can consider this a low confidence match and remove it from the final match table
@@ -356,153 +356,153 @@ leftovers_df = pd.DataFrame(leftovers)
 #     ~(filtered_match_df["day_diff"] > 14)
 # ]
 
-filtered_match_df = match_df[
-    ~(match_df["day_diff"] > 14)
-]
+# filtered_match_df = match_df[
+#     ~(match_df["day_diff"] > 14)
+# ]
 
 
 
-#### classify matched images based on classifier model Nusret: microscopic vs non microscopic images
-from PIL import Image
-import torch
-import torch.nn as nn
-from torch.utils.data import Dataset, DataLoader
-from torchvision import transforms
-from torchvision.models import resnext101_64x4d, ResNeXt101_64X4D_Weights
-from tqdm import tqdm
+# #### classify matched images based on classifier model Nusret: microscopic vs non microscopic images
+# from PIL import Image
+# import torch
+# import torch.nn as nn
+# from torch.utils.data import Dataset, DataLoader
+# from torchvision import transforms
+# from torchvision.models import resnext101_64x4d, ResNeXt101_64X4D_Weights
+# from tqdm import tqdm
 
-checkpoint_path = Path("data/Microscopic Image Classifier/weights/best_resnext101_microscopyX3.pt")
+# checkpoint_path = Path("data/Microscopic Image Classifier/weights/best_resnext101_microscopyX3.pt")
 
-batch_size = 16
-num_workers = 4
-threshold = 0.5
+# batch_size = 16
+# num_workers = 4
+# threshold = 0.5
 
 
-device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
-valid_extensions = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp", ".psd", ".jp2"}
+# device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+# valid_extensions = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp", ".psd", ".jp2"}
 
-# --------------------------------------------------
-# Dataset for unlabeled images
-# --------------------------------------------------
+# # --------------------------------------------------
+# # Dataset for unlabeled images
+# # --------------------------------------------------
 
-class UnlabeledImageDataset(Dataset):
-    def __init__(self, paths_to_images, transform=None):
-        self.paths_to_images = paths_to_images
-        self.transform = transform
-        self.samples = []
+# class UnlabeledImageDataset(Dataset):
+#     def __init__(self, paths_to_images, transform=None):
+#         self.paths_to_images = paths_to_images
+#         self.transform = transform
+#         self.samples = []
 
-        for path in paths_to_images:
-            path = Path(path)
-            if path.is_file() and path.suffix.lower() in valid_extensions:
-                self.samples.append(path)
+#         for path in paths_to_images:
+#             path = Path(path)
+#             if path.is_file() and path.suffix.lower() in valid_extensions:
+#                 self.samples.append(path)
 
-        if len(self.samples) == 0:
-            raise RuntimeError(f"No images found in {self.paths_to_images}")
+#         if len(self.samples) == 0:
+#             raise RuntimeError(f"No images found in {self.paths_to_images}")
 
-    def __len__(self):
-        return len(self.samples)
+#     def __len__(self):
+#         return len(self.samples)
 
-    def __getitem__(self, idx):
-        path = self.samples[idx]
+#     def __getitem__(self, idx):
+#         path = self.samples[idx]
 
-        try:
-            with Image.open(path) as img:
-                img = img.convert("RGB")
+#         try:
+#             with Image.open(path) as img:
+#                 img = img.convert("RGB")
 
-                if self.transform is not None:
-                    img = self.transform(img)
+#                 if self.transform is not None:
+#                     img = self.transform(img)
 
-            return img, str(path)
+#             return img, str(path)
 
-        except Exception as e:
-            print(f"SKIPPING unreadable image: {path} | {e}")
-            return None
+#         except Exception as e:
+#             print(f"SKIPPING unreadable image: {path} | {e}")
+#             return None
 
-def skip_bad_images_collate_fn(batch):
-    ''' Custom collate function to skip None items returned by the dataset when an image fails to load.'''
-    batch = [item for item in batch if item is not None]
-    if len(batch) == 0:
-        return None
-    images, paths = zip(*batch)
-    images = torch.stack(images, dim=0)
-    return images, paths
+# def skip_bad_images_collate_fn(batch):
+#     ''' Custom collate function to skip None items returned by the dataset when an image fails to load.'''
+#     batch = [item for item in batch if item is not None]
+#     if len(batch) == 0:
+#         return None
+#     images, paths = zip(*batch)
+#     images = torch.stack(images, dim=0)
+#     return images, paths
     
 
-# --------------------------------------------------
-# Transform
-# --------------------------------------------------
-weights = ResNeXt101_64X4D_Weights.IMAGENET1K_V1
-val_transform = transforms.Compose([
-    transforms.Resize((224, 224)),
-    transforms.ToTensor(),
-    transforms.Normalize(
-        mean=weights.transforms().mean,
-        std=weights.transforms().std,),])
+# # --------------------------------------------------
+# # Transform
+# # --------------------------------------------------
+# weights = ResNeXt101_64X4D_Weights.IMAGENET1K_V1
+# val_transform = transforms.Compose([
+#     transforms.Resize((224, 224)),
+#     transforms.ToTensor(),
+#     transforms.Normalize(
+#         mean=weights.transforms().mean,
+#         std=weights.transforms().std,),])
 
 
-# --------------------------------------------------
-# DataLoader
-# --------------------------------------------------
+# # --------------------------------------------------
+# # DataLoader
+# # --------------------------------------------------
 
-dataset = UnlabeledImageDataset(filtered_match_df['image_path'], transform=val_transform)
-loader = DataLoader(
-    dataset,
-    batch_size=batch_size,
-    shuffle=False,
-    num_workers=num_workers,
-    pin_memory=True,
-    collate_fn=skip_bad_images_collate_fn)
+# dataset = UnlabeledImageDataset(filtered_match_df['image_path'], transform=val_transform)
+# loader = DataLoader(
+#     dataset,
+#     batch_size=batch_size,
+#     shuffle=False,
+#     num_workers=num_workers,
+#     pin_memory=True,
+#     collate_fn=skip_bad_images_collate_fn)
 
-print(f"Images found: {len(dataset)}")
+# print(f"Images found: {len(dataset)}")
 
 
-# --------------------------------------------------
-# Load model
-# --------------------------------------------------
-model = resnext101_64x4d(weights=weights)
-in_features = model.fc.in_features 
-model.fc = nn.Linear(in_features, 1) # replace final layer for binary classification
-checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
-model.load_state_dict(checkpoint["model_state_dict"])
-model = model.to(device)
-model.eval()
-print(f"Loaded model from: {checkpoint_path}")
+# # --------------------------------------------------
+# # Load model
+# # --------------------------------------------------
+# model = resnext101_64x4d(weights=weights)
+# in_features = model.fc.in_features 
+# model.fc = nn.Linear(in_features, 1) # replace final layer for binary classification
+# checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
+# model.load_state_dict(checkpoint["model_state_dict"])
+# model = model.to(device)
+# model.eval()
+# print(f"Loaded model from: {checkpoint_path}")
 
-microscopic_match = []
-non_microscopic_match = []
-failed = []
+# microscopic_match = []
+# non_microscopic_match = []
+# failed = []
 
-with torch.no_grad():
-    for batch in tqdm(loader, desc="Classifying"):
-        if batch is None:
-            continue
+# with torch.no_grad():
+#     for batch in tqdm(loader, desc="Classifying"):
+#         if batch is None:
+#             continue
     
-        images, paths = batch
-        images = images.to(device, non_blocking=True)
-        logits = model(images)
-        probs = torch.sigmoid(logits)
+#         images, paths = batch
+#         images = images.to(device, non_blocking=True)
+#         logits = model(images)
+#         probs = torch.sigmoid(logits)
 
-        for path_str, prob in zip(paths, probs):
-            path = Path(path_str)
-            positive_prob = float(prob.item())
-            try:
-                if positive_prob >= threshold:
-                    microscopic_match.append((path, positive_prob))
-                else:
-                    non_microscopic_match.append((path, positive_prob))
+#         for path_str, prob in zip(paths, probs):
+#             path = Path(path_str)
+#             positive_prob = float(prob.item())
+#             try:
+#                 if positive_prob >= threshold:
+#                     microscopic_match.append((path, positive_prob))
+#                 else:
+#                     non_microscopic_match.append((path, positive_prob))
 
-            except Exception as e:
-                failed.append((path, str(e)))
-                print(f"FAILED | {path} | {e}")
+#             except Exception as e:
+#                 failed.append((path, str(e)))
+#                 print(f"FAILED | {path} | {e}")
 
-microscopic_match_df = pd.DataFrame(microscopic_match)
-microscopic_match_df.columns = ["image_path", "microscopic_prob"]
-microscopic_match_df['image_path'] = microscopic_match_df['image_path'].astype(str)
-microscopic_match_table = microscopic_match_df.merge(
-    filtered_match_df,
-    on="image_path",
-    how="left"
-)
+# microscopic_match_df = pd.DataFrame(microscopic_match)
+# microscopic_match_df.columns = ["image_path", "microscopic_prob"]
+# microscopic_match_df['image_path'] = microscopic_match_df['image_path'].astype(str)
+# microscopic_match_table = microscopic_match_df.merge(
+#     filtered_match_df,
+#     on="image_path",
+#     how="left"
+# )
 
 
-microscopic_match_table.to_excel("outputs/data_exploration/microscopic_match_table_since_april26.xlsx", index=False)
+# microscopic_match_table.to_excel("outputs/data_exploration/microscopic_match_table_since_april26.xlsx", index=False)

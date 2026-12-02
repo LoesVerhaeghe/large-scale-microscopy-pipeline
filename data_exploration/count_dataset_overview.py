@@ -34,6 +34,7 @@ EXCEL_OLD = ORIGINAL_DIR / "microscopie_compleet_overzicht (slims databank + oud
 
 IMAGE_FOLDERS = {
     "historische foto's": ORIGINAL_DIR / "microscopie historische foto's (en aanverwante documenten)",
+    "historische foto's cleaned": Path("data/Aquafin_data_cleaned/microscopie historische foto's (en aanverwante documenten)"),
     "recente foto's (UGent)": ORIGINAL_DIR / "microscopie recente foto's (uitgebreider ifv Ugent)",
     "data since April 2026": ORIGINAL_DIR / "data_since_April2026",
     "extracted from pdf/docx": Path("data/Aquafin_data_cleaned/extracted_images"),
