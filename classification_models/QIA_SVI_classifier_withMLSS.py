@@ -78,8 +78,8 @@ def load_fixed_split(cfg):
     """
     metrics_df = pd.read_excel(cfg.metrics_path)
 
-    train_split = pd.read_excel("/data/nvme3/loesv/analysis/train_test_splits_newdata_test/SVI_train_test_split.xlsx", sheet_name='train')
-    test_split = pd.read_excel("/data/nvme3/loesv/analysis/train_test_splits_newdata_test/SVI_train_test_split.xlsx", sheet_name='test')
+    train_split = pd.read_excel("/data/nvme3/loesv/analysis/train_test_splits_newdata_test/SVI_train_test_split_withMLSS.xlsx", sheet_name='train')
+    test_split = pd.read_excel("/data/nvme3/loesv/analysis/train_test_splits_newdata_test/SVI_train_test_split_withMLSS.xlsx", sheet_name='test')
 
     metrics_df = metrics_df.drop_duplicates().reset_index(drop=True)
     train_split = train_split.drop_duplicates().reset_index(drop=True)
@@ -146,6 +146,7 @@ def report_feature_importance(model, features):
 def run_per_experiment(train_df, test_df, cfg):
     agg_dict = {feat: "max" for feat in features}
     agg_dict[target] = "first"
+    agg_dict[extra_input] = "first"
 
     all_features = features + [extra_input]
 
