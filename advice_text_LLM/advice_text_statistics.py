@@ -230,11 +230,11 @@ def main():
     # Save per-inspection table
     # -------------------------------------------------------------
 
-    groups.drop(columns=["advies_tekst"]).sort_values("date").to_csv(
-        OUTPUT_CSV, index=False, encoding="utf-8-sig"
-    )
-    print()
-    print(f"Per-inspection table written to {OUTPUT_CSV}")
+    # groups.drop(columns=["advies_tekst"]).sort_values("date").to_csv(
+    #     OUTPUT_CSV, index=False, encoding="utf-8-sig"
+    # )
+    # print()
+    # print(f"Per-inspection table written to {OUTPUT_CSV}")
 
 
 if __name__ == "__main__":
