@@ -23,3 +23,5 @@ QIA/annotate_images/to_finetune
 archive/
 
 *.xlsx
+
+microscopy_classifier/images_per_technique
