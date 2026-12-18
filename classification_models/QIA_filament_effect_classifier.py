@@ -168,7 +168,7 @@ def run_per_image(train_df, test_df, cfg, output_dir):
 # --------------------------------------------------------------------------- #
 
 def run_per_experiment(train_df, test_df, cfg, output_dir):
-    agg_dict = {feat: "max" for feat in filament_features}
+    agg_dict = {feat: "mean" for feat in filament_features}
     agg_dict["target_encoded"] = "first"
 
     train_agg = train_df.groupby(cfg.split_group_col, as_index=False).agg(agg_dict)

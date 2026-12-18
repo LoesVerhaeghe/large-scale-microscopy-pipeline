@@ -27,14 +27,14 @@ from pathlib import Path
 @dataclass
 class PipelineConfig:
     # ---- run identity -----------------------------------------------------
-    run_name: str = "SegFormerB3_PCMandPil_noVal"          # CHANGE THIS per finetuning iteration, v3 = with greyscaling
+    run_name: str = "SegFormerB3_PCMandPil_noVal_v2"          
 
     # ---- top-level paths ----------------------------------------------------
     data_dir: Path = Path("data")
     output_root: Path = Path("outputs")
 
     # ---- segmentation model --------------------------------------------------
-    seg_checkpoint_path: str = "models/trained_SegFormerB3_PCMandPil_noVal.pt"  # CHANGE THIS per finetuning iteration
+    seg_checkpoint_path: str = "models/trained_SegFormerB3_PCMandPil_noVal_v2.pt"  # CHANGE THIS per finetuning iteration
     num_seg_classes: int = 3
     class_names: tuple = ("background", "floc", "filament")
     class_colors: dict = field(default_factory=lambda: {
@@ -45,8 +45,8 @@ class PipelineConfig:
 
     # ---- thresholds (from your threshold-optimization step; index-aligned
     # with class_names -- background has none since it's the default) --------
-    floc_threshold: float = 0.6963583      # trained_SegFormerB3_PCMandPil_noVal
-    filament_threshold: float = 0.89882654   # CHECK/RE-TUNE per finetuning iteration v3
+    floc_threshold: float = 0.7560189      # trained_SegFormerB3_PCMandPil_noVal_v2
+    filament_threshold: float = 0.69891566   # trained_SegFormerB3_PCMandPil_noVal_v2
 
     # ---- tiled inference ------------------------------------------------------
     tile_size: int = 512
@@ -58,7 +58,7 @@ class PipelineConfig:
     norm_std: tuple = (0.229, 0.224, 0.225)
 
     # ---- device / reproducibility ----------------------------------------------
-    gpu_id: int = 3
+    gpu_id: int = 0
     num_threads: int = 4
     seed: int = 25
 
