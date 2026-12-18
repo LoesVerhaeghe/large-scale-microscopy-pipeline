@@ -25,3 +25,4 @@ archive/
 *.xlsx
 
 microscopy_classifier/images_per_technique
+.claude/
