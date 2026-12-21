@@ -305,6 +305,39 @@ def write_run_info(output_dir, **info):
 # CLASSIFICATION PIPELINE (filament abundance / filament effect / floc structure)
 # =============================================================================
 
+def run_per_experiment_classifier(data, features, class_names, display_names, output_dir,
+                                  param_grid=PARAM_GRID):
+    """Features mean-aggregated per experiment, one sample per experiment."""
+    prefix = "per_experiment_"
+    agg = {s: aggregate_per_experiment(d, features, ["label_id"]) for s, d in data.items()}
+    X = {s: a[features] for s, a in agg.items()}
+    y = {s: a["label_id"].astype(int) for s, a in agg.items()}
+
+    def fit_and_score(model):
+        model.fit(X["train"], y["train"])
+        return (f1_score(y["train"], model.predict(X["train"]), average="macro"),
+                f1_score(y["validation"], model.predict(X["validation"]), average="macro"))
+
+    best = tune(rf_classifier, fit_and_score, param_grid, True, output_dir, prefix)
+    model = rf_classifier(best).fit(X["train"], y["train"])
+
+    results, predictions = {}, []
+    for split in SPLITS:
+        pred = model.predict(X[split])
+        proba = model.predict_proba(X[split])
+        results[split] = report_classification(y[split], pred, class_names, display_names,
+                                               split, output_dir, prefix)
+        out = pd.DataFrame({GROUP_COL: agg[split][GROUP_COL], "split": split,
+                            "true": [class_names[i] for i in y[split]],
+                            "predicted": [class_names[i] for i in pred]})
+        for k, name in enumerate(class_names):
+            out[f"p_{name}"] = proba[:, k]
+        predictions.append(out)
+    pd.concat(predictions).to_csv(output_dir / f"{prefix}predictions.csv", index=False)
+    save_feature_importance(model, features, "QIA feature importance (per experiment)", output_dir, prefix)
+    return results
+
+
 CLASSIFICATION_VARIANTS = {
     "per_experiment": run_per_experiment_classifier,
 }
