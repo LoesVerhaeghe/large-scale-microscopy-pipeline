@@ -15,6 +15,7 @@ This folder is an adapted copy; every file states its source and what changed.
 | `filament_effect` | Brugvorming / Insnoering / Open vlokstructuur / Overheersing / Weinig of geen | 5-class | macro F1 |
 | `flocstructure` | Diffuus / Compact | 2-class | macro F1 |
 | `flocsize` | Klein / Middelgroot / Groot / Gedispergeerd (%) | 4 fractions (softmax) | MAE (pp) |
+| `flocsize_darkfield` | same as `flocsize`, dark-field images (200 um scale bar) | 4 fractions (softmax) | MAE (pp) |
 | `SVI` | SVI (mL/g) | scalar | MAE |
 
 Split workbooks: `outputs/data_exploration/train_val_test_splits/` (made by

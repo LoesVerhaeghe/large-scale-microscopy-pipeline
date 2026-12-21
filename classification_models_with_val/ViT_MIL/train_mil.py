@@ -46,6 +46,7 @@ TASKS = {  # same split workbooks as the QIA and SegFormer models
     'filament_effect': 'filamenteffect_train_val_test_split.xlsx',
     'flocstructure': 'flocstructure_train_val_test_split.xlsx',
     'flocsize': 'flocsizes_train_val_test_split.xlsx',
+    'flocsize_darkfield': 'flocsizes_darkfield_train_val_test_split.xlsx',  # dark-field images, 200 um
     'SVI': 'SVI_train_val_test_split.xlsx',
 }
 SPLIT_NAMES = {'train_eval': 'train', 'selection': 'validation', 'test': 'test'}
