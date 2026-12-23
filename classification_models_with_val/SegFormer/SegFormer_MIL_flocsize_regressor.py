@@ -28,7 +28,7 @@ TASK = RegressionTask(
     unit="%",
     composition=True,
 )
-CONFIG = Config(mil_arch="mean", epochs=30, lr=1e-4)
+CONFIG = Config(mil_arch="mean", epochs=200, lr=1e-4)
 
 if __name__ == "__main__":
     run_task(TASK, CONFIG)

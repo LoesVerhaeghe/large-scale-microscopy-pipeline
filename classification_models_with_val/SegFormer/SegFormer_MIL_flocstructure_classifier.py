@@ -14,7 +14,7 @@ Run from the project root (4 cores):
 from segformer_common import SPLIT_DIR, ClassificationTask, Config, run_task
 
 TASK = ClassificationTask("flocstructure", SPLIT_DIR / "flocstructure_train_val_test_split.xlsx")
-CONFIG = Config(mil_arch="mean", epochs=30, lr=1e-4)
+CONFIG = Config(mil_arch="mean", epochs=200, lr=1e-4)
 
 if __name__ == "__main__":
     run_task(TASK, CONFIG)

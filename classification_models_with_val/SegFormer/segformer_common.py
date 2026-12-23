@@ -7,6 +7,17 @@ Model
     pooled over the bag (mean / max / gated attention) and a small MLP head
     predicts the experiment-level target.
 
+Image input (Config.image_mode)
+    "tiles" (default): every image is covered by a grid of image_size x image_size
+        tiles at full resolution (no resizing; 2448x2048 -> 5x4 = 20 tiles, small
+        overlap where the size is not a multiple of the tile size). The tile
+        embeddings are averaged into one image embedding. As the encoder is frozen,
+        these are computed once and cached, for the original image and its
+        horizontal / vertical / both flips. Training picks a random flip per
+        image (augmentation); validation and test use the original orientation.
+    "crop": the original set-up -- one random crop + flips per image for
+        training, the centre crop for evaluation, encoded on the fly.
+
 Data
     Split workbooks: outputs/data_exploration/train_val_test_splits/*.xlsx
                      (sheets train / validation / test, grouped by experiment_id)
@@ -17,12 +28,15 @@ Protocol
        best validation score is kept (best_model.pt). The test set is never
        looked at during training or for any choice.
     3. The selected model is evaluated on train, validation and test
-       (summary_metrics.csv). All three use the deterministic eval transform
-       (centre crop, no augmentation). Train metrics are optimistic by
+       (summary_metrics.csv). All three use the deterministic eval input
+       (all tiles / centre crop, no augmentation). Train metrics are optimistic by
        construction; compare train vs validation to judge over-fitting.
 
 Outputs
-    outputs/model_results/<run_name>/SegFormer/<task>/
+    outputs/model_results/<run_name>/SegFormer_tiles/<task>/   (image_mode="tiles")
+    outputs/model_results/<run_name>/SegFormer/<task>/         (image_mode="crop")
+    Tile-embedding cache, shared by all tasks:
+    outputs/model_results/<run_name>/SegFormer_tiles/_embedding_cache/
 """
 
 import json
@@ -68,6 +82,8 @@ from torch.utils.data import DataLoader, Dataset
 
 SPLIT_DIR = PROJECT_ROOT / "outputs" / "data_exploration" / "train_val_test_splits"
 RESULTS_ROOT = PROJECT_ROOT / "outputs" / "model_results" / global_cfg.run_name / "SegFormer"
+RESULTS_ROOT_TILES = PROJECT_ROOT / "outputs" / "model_results" / global_cfg.run_name / "SegFormer_tiles"
+FLIP_VARIANTS = ("none", "hflip", "vflip", "hvflip")   # order of the cached embeddings
 SPLITS = ("train", "validation", "test")
 GROUP_COL = global_cfg.split_group_col  # experiment_id
 
@@ -87,7 +103,11 @@ class Config:
     gpu_id: int = global_cfg.gpu_id
     num_threads: int = N_THREADS
 
-    freeze_encoder: bool = True           # False = fine-tune everything end-to-end
+    image_mode: str = "tiles"             # "tiles" (whole image, cached) or "crop" (one crop)
+    tile_flips: bool = True               # tiles: random flip variant per training image
+    encode_batch_size: int = 32           # tiles: tiles per encoder forward pass while caching
+    amp: bool = True                      # tiles: fp16 autocast while caching (GPU only)
+    freeze_encoder: bool = True           # False = fine-tune everything end-to-end (crop mode only)
     mil_arch: str = "mean"                # mean, max, attention
     attention_hidden_dim: int = 128
     chunk_size: int = 4                   # images encoded per forward-pass chunk
@@ -98,6 +118,10 @@ class Config:
     weight_decay: float = 1e-5
     hidden_dim: int = 256
     dropout: float = 0.2
+    # classification loss, as in DINO / ViT MIL: weight_c = (N / (K * n_c)) ** power over the
+    # training experiments, rescaled to mean 1 (power 0 = unweighted)
+    class_weight_power: float = 0.5
+    label_smoothing: float = 0.05
     extra: dict = field(default_factory=dict)
 
 
@@ -135,21 +159,24 @@ class ExperimentMIL(nn.Module):
     Bag of images -> n_outputs.
     output="logits":      raw outputs (classification, or scalar regression)
     output="composition": softmax * 100, so predictions are >= 0 and sum to 100 %
+    encoder=None: the input is a (n_images, feat_channels) tensor of precomputed
+                  image embeddings (tiles mode) instead of images.
     """
 
-    def __init__(self, encoder, n_outputs, cfg: Config, output="logits"):
+    def __init__(self, encoder, n_outputs, cfg: Config, output="logits", feat_channels=None):
         super().__init__()
         self.encoder = encoder
         self.freeze_encoder = cfg.freeze_encoder
         self.chunk_size = cfg.chunk_size
         self.output = output
 
-        if self.freeze_encoder:
+        if self.encoder is not None and self.freeze_encoder:
             for p in self.encoder.parameters():
                 p.requires_grad = False
             self.encoder.eval()
 
-        feat_channels = self.encoder.out_channels[-1]
+        if feat_channels is None:
+            feat_channels = self.encoder.out_channels[-1]
         self.pool = nn.AdaptiveAvgPool2d(1)
 
         arch = cfg.mil_arch.lower()
@@ -185,14 +212,15 @@ class ExperimentMIL(nn.Module):
         return self._encode_chunks(images)
 
     def forward(self, images):
-        out = self.head(self.aggregate(self.encode_bag(images)))
+        embeddings = images if self.encoder is None else self.encode_bag(images)
+        out = self.head(self.aggregate(embeddings))
         if self.output == "composition":
             return torch.softmax(out, dim=-1) * 100.0
         return out
 
     def train(self, mode=True):
         super().train(mode)
-        if self.freeze_encoder:
+        if self.encoder is not None and self.freeze_encoder:
             self.encoder.eval()
         return self
 
@@ -314,6 +342,114 @@ def make_loader(bags, transform, cfg: Config, shuffle):
 
 
 # =============================================================================
+# TILES MODE: whole-image tiling + cached frozen-encoder embeddings
+# =============================================================================
+
+def tile_starts(length, size):
+    """Start offsets of ceil(length / size) tiles that exactly span `length` (overlap if needed)."""
+    n = max(1, int(np.ceil(length / size)))
+    return np.linspace(0, max(length - size, 0), n).round().astype(int)
+
+
+class ImageTileDataset(Dataset):
+    """One image -> (n_tiles, C, size, size) normalised tiles covering the whole image."""
+
+    def __init__(self, paths, cfg: Config):
+        self.paths = list(paths)
+        self.size = cfg.image_size
+        self.transform = A.Compose([
+            A.PadIfNeeded(min_height=cfg.image_size, min_width=cfg.image_size),  # only for images < tile
+            A.Normalize(mean=cfg.norm_mean, std=cfg.norm_std),
+            ToTensorV2(),
+        ])
+
+    def __len__(self):
+        return len(self.paths)
+
+    def __getitem__(self, idx):
+        path = self.paths[idx]
+        image = self.transform(image=np.array(Image.open(path).convert("RGB")))["image"]
+        _, h, w = image.shape
+        tiles = [image[:, y:y + self.size, x:x + self.size]
+                 for y in tile_starts(h, self.size) for x in tile_starts(w, self.size)]
+        return torch.stack(tiles), str(path)
+
+
+def embedding_cache_path(cfg: Config):
+    name = f"{Path(cfg.seg_checkpoint_path).stem}_tile{cfg.image_size}{'_amp' if cfg.amp else ''}.pt"
+    return RESULTS_ROOT_TILES / "_embedding_cache" / name
+
+
+def build_embedding_cache(paths, cfg: Config, device):
+    """
+    {image path: (len(FLIP_VARIANTS), feat_channels) float32 tensor}: the mean over all
+    tiles of the globally average-pooled last encoder stage, for every flip variant.
+    Cached on disk and shared by all tasks; only images not yet cached are encoded.
+    """
+    cache_file = embedding_cache_path(cfg)
+    cache = torch.load(cache_file) if cache_file.is_file() else {}
+    todo = sorted({str(p) for p in paths} - set(cache))
+    print(f"Embedding cache {cache_file}: {len(cache)} cached, {len(todo)} images to encode")
+    if not todo:
+        return cache
+
+    encoder = load_pretrained_encoder(cfg.seg_checkpoint_path, device).eval()
+    pool = nn.AdaptiveAvgPool2d(1)
+    use_amp = cfg.amp and device.type == "cuda"
+    loader = DataLoader(ImageTileDataset(todo, cfg), batch_size=1, num_workers=cfg.num_workers,
+                        collate_fn=lambda b: b[0])
+    t0 = time.time()
+    with torch.no_grad(), torch.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp):
+        for i, (tiles, path) in enumerate(loader, 1):
+            tiles = tiles.to(device)
+            variants = torch.cat([tiles, tiles.flip(-1), tiles.flip(-2), tiles.flip(-1, -2)])  # FLIP_VARIANTS
+            emb = torch.cat([pool(encoder(chunk)[-1]).flatten(1).float()
+                             for chunk in variants.split(cfg.encode_batch_size)])
+            cache[path] = emb.view(len(FLIP_VARIANTS), len(tiles), -1).mean(dim=1).cpu()
+            if i % 250 == 0 or i == len(todo):
+                rate = i / (time.time() - t0)
+                print(f"  encoded {i}/{len(todo)} images ({rate:.1f} img/s, "
+                      f"~{(len(todo) - i) / rate / 60:.0f} min left)")
+            if i % 2000 == 0:   # checkpoint, so an interruption does not lose everything
+                cache_file.parent.mkdir(parents=True, exist_ok=True)
+                torch.save(cache, cache_file)
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(cache, cache_file)
+    del encoder
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
+    return cache
+
+
+class EmbeddingDataset(Dataset):
+    """Bag -> (n_images, feat_channels) cached embeddings; random flip variant if `augment`."""
+
+    def __init__(self, bags, cache, augment, seed):
+        self.bags = bags
+        self.cache = cache
+        self.augment = augment
+        self.rng = np.random.default_rng(seed)
+
+    def __len__(self):
+        return len(self.bags)
+
+    def __getitem__(self, idx):
+        bag = self.bags[idx]
+        embs = []
+        for p in bag["paths"]:
+            variants = self.cache[str(p)]
+            embs.append(variants[self.rng.integers(len(variants)) if self.augment else 0])
+        return torch.stack(embs), bag["target"], bag["experiment_id"]
+
+
+def make_embedding_loader(bags, cache, cfg: Config, shuffle, augment):
+    generator = torch.Generator()
+    generator.manual_seed(cfg.seed)
+    return DataLoader(EmbeddingDataset(bags, cache, augment, cfg.seed), batch_size=cfg.batch_size,
+                      shuffle=shuffle, num_workers=0, collate_fn=collate_experiments, generator=generator)
+
+
+# =============================================================================
 # METRICS (same definitions and names as classification_models_with_val/QIA)
 # =============================================================================
 
@@ -387,8 +523,24 @@ class ClassificationTask:
     n_outputs = property(lambda self: len(self.class_names))
     output = "logits"
 
-    def criterion(self):
-        return nn.CrossEntropyLoss()
+    def criterion(self, train_bags=None, cfg=None, device="cpu"):
+        """
+        Class-weighted CE with label smoothing. reduction="sum": the loss is computed per
+        experiment, and a per-sample "mean" would divide by that sample's weight and cancel it.
+        """
+        if train_bags is None:                       # only used for naming the loss in plots
+            return nn.CrossEntropyLoss()
+        counts = np.bincount([b["target"] for b in train_bags], minlength=len(self.class_names)).astype(float)
+        if (counts == 0).any():
+            raise ValueError("Every class needs training experiments")
+        weights = (counts.sum() / (len(counts) * counts)) ** cfg.class_weight_power
+        weights /= weights.mean()
+        self.loss_info = {"class_weight_power": cfg.class_weight_power, "label_smoothing": cfg.label_smoothing,
+                          "class_weights": dict(zip(self.class_names, weights.round(4).tolist())),
+                          "training_experiment_counts": dict(zip(self.class_names, counts.astype(int).tolist()))}
+        print(f"Loss: weighted CE {self.loss_info}")
+        return nn.CrossEntropyLoss(weight=torch.tensor(weights, dtype=torch.float32, device=device),
+                                   label_smoothing=cfg.label_smoothing, reduction="sum")
 
     def loss(self, criterion, out, target, device):
         return criterion(out.unsqueeze(0), torch.tensor([target], device=device))
@@ -428,7 +580,8 @@ class ClassificationTask:
                 f"macro F1 {m['f1_macro']:.3f} | weighted F1 {m['f1_weighted']:.3f}")
 
     def info(self):
-        return {"class_names": self.class_names, "display_names": self.display_names}
+        return {"class_names": self.class_names, "display_names": self.display_names,
+                "loss": getattr(self, "loss_info", None)}
 
 
 class RegressionTask:
@@ -476,7 +629,7 @@ class RegressionTask:
             print(f"{split:<10} target ({self.unit}): {desc}")
         return bags
 
-    def criterion(self):
+    def criterion(self, train_bags=None, cfg=None, device="cpu"):
         return nn.MSELoss()
 
     def loss(self, criterion, out, target, device):
@@ -565,22 +718,37 @@ def run_task(task, cfg: Config):
         torch.cuda.set_device(cfg.gpu_id)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    output_dir = RESULTS_ROOT / task.name
+    tiles = cfg.image_mode == "tiles"
+    if cfg.image_mode not in ("tiles", "crop"):
+        raise ValueError(f"Unknown image_mode '{cfg.image_mode}'. Choose from: tiles, crop.")
+    if tiles and not cfg.freeze_encoder:
+        raise ValueError("image_mode='tiles' caches frozen-encoder embeddings; it needs freeze_encoder=True.")
+
+    output_dir = (RESULTS_ROOT_TILES if tiles else RESULTS_ROOT) / task.name
     output_dir.mkdir(parents=True, exist_ok=True)
-    print(f"Task {task.name} | split workbook {task.workbook}\nOutput: {output_dir}")
+    print(f"Task {task.name} | image mode {cfg.image_mode} | split workbook {task.workbook}\n"
+          f"Output: {output_dir}")
 
     bags = task.load()
-    train_tf, eval_tf = build_transforms(cfg)
-    train_loader = make_loader(bags["train"], train_tf, cfg, shuffle=True)
-    eval_loaders = {s: make_loader(bags[s], eval_tf, cfg, shuffle=False) for s in SPLITS}
-
-    encoder = load_pretrained_encoder(cfg.seg_checkpoint_path, device)
-    model = ExperimentMIL(encoder, task.n_outputs, cfg, output=task.output).to(device)
+    if tiles:
+        cache = build_embedding_cache([p for s in SPLITS for b in bags[s] for p in b["paths"]], cfg, device)
+        feat_channels = next(iter(cache.values())).shape[-1]
+        train_loader = make_embedding_loader(bags["train"], cache, cfg, shuffle=True, augment=cfg.tile_flips)
+        eval_loaders = {s: make_embedding_loader(bags[s], cache, cfg, shuffle=False, augment=False)
+                        for s in SPLITS}
+        model = ExperimentMIL(None, task.n_outputs, cfg, output=task.output,
+                              feat_channels=feat_channels).to(device)
+    else:
+        train_tf, eval_tf = build_transforms(cfg)
+        train_loader = make_loader(bags["train"], train_tf, cfg, shuffle=True)
+        eval_loaders = {s: make_loader(bags[s], eval_tf, cfg, shuffle=False) for s in SPLITS}
+        encoder = load_pretrained_encoder(cfg.seg_checkpoint_path, device)
+        model = ExperimentMIL(encoder, task.n_outputs, cfg, output=task.output).to(device)
     trainable = [p for p in model.parameters() if p.requires_grad]
     print(f"Trainable params: {sum(p.numel() for p in trainable):,} / "
           f"{sum(p.numel() for p in model.parameters()):,}")
 
-    criterion = task.criterion()
+    criterion = task.criterion(bags["train"], cfg, device)
     optimizer = torch.optim.AdamW(trainable, lr=cfg.lr, weight_decay=cfg.weight_decay)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=cfg.epochs)
 
@@ -647,7 +815,7 @@ def run_task(task, cfg: Config):
         predictions.append(task.report(split, ids, targets, outputs, output_dir))
     pd.concat(predictions).to_csv(output_dir / "predictions.csv", index=False)
 
-    variant = f"mil_{cfg.mil_arch}"
+    variant = f"mil_{cfg.mil_arch}" + ("_tiles" if tiles else "")
     rows = [{"variant": variant, "split": s, **m} for s, m in results.items()]
     summary = pd.DataFrame(rows).set_index(["variant", "split"])
     summary.to_csv(output_dir / "summary_metrics.csv")

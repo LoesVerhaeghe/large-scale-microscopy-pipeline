@@ -19,7 +19,7 @@ TASK = ClassificationTask(
     SPLIT_DIR / "filamentabundance_train_val_test_split_majority.xlsx",
     display_names=["Moderate", "Many", "Very many"],   # label_id order: Matig, Veel, Zeer veel
 )
-CONFIG = Config(mil_arch="mean", epochs=60, lr=1e-4)
+CONFIG = Config(mil_arch="mean", epochs=200, lr=1e-4)
 
 if __name__ == "__main__":
     run_task(TASK, CONFIG)
