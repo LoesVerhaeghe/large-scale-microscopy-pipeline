@@ -2,8 +2,9 @@
 Random-forest regressor: floc-size composition (Klein / Middelgroot / Groot /
 Gedispergeerd, %) from floc QIA metrics, one sample per experiment.
 
-Features per experiment: summed floc-size counts converted to fractions of
-n_flocs, log1p(n_flocs), and the mean of the general floc metrics.
+Features per experiment: summed floc-size counts converted to fractions of the
+summed n_flocs, the mean n_flocs per image, and the mean of the general floc
+metrics.
 Predictions are clipped at 0 and rescaled to sum to 100 %.
 
 Hyper-parameters are chosen on the validation sheet (Total MAE after
@@ -67,13 +68,13 @@ def build_features(df):
     agg_dict.update({f: "mean" for f in GENERAL_FEATURES if f not in SIZE_FEATURES})
     agg_dict.update({t: "first" for t in TARGETS})
     agg = df.groupby(GROUP_COL, as_index=False).agg(agg_dict)
+    agg["mean_n_flocs"] = df.groupby(GROUP_COL)["n_flocs"].mean().reindex(agg[GROUP_COL]).values
 
     denom = agg["n_flocs"].replace(0, np.nan)
     for f in COUNT_FEATURES:
         agg[f"frac_{f}"] = (agg[f] / denom).fillna(0.0)
-    agg["log_n_flocs"] = np.log1p(agg["n_flocs"])
 
-    feature_cols = (["log_n_flocs"] + [f"frac_{f}" for f in COUNT_FEATURES]
+    feature_cols = (["mean_n_flocs"] + [f"frac_{f}" for f in COUNT_FEATURES]
                     + [f for f in GENERAL_FEATURES if f != "n_flocs"])
     return agg[feature_cols].astype(float), agg[TARGETS].astype(float), agg[GROUP_COL]
 
